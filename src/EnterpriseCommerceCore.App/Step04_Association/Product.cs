@@ -3,22 +3,32 @@ using System.Collections.Generic;
 
 namespace EnterpriseCommerceCore.App.Step04_Association
 {
-    //Many-to-Many, Bidirectional
     public class Product
     {
         public string Name { get; }
-        public decimal Price { get; }
+
+        // CHANGED: was "{ get; }". Price can now change over time (sales, inflation),
+        // but ONLY through ChangePrice(), which guards the rule "price must be positive".
+        public decimal Price { get; private set; }
 
         // Private list so outside code cannot add/remove directly and break consistency.
         private readonly List<Supplier> _suppliers = new();
 
         // IReadOnlyList = callers can READ but not modify. Encapsulation of the relationship.
-        public IReadOnlyList<Supplier> Suppliers => _suppliers.AsReadOnly();
+        public IReadOnlyList<Supplier> Suppliers => _suppliers;
 
         public Product(string name, decimal price)
         {
             Name = name;
             Price = price;
+        }
+
+        // NEW: the only way to change the price, protecting the invariant.
+        public void ChangePrice(decimal newPrice)
+        {
+            if (newPrice <= 0)
+                throw new ArgumentOutOfRangeException(nameof(newPrice), "Price must be positive.");
+            Price = newPrice;
         }
 
         // BIDIRECTIONAL SYNC: adding a supplier here ALSO updates the supplier's side.

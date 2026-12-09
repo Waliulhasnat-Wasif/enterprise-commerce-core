@@ -45,8 +45,17 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
             if (quantity <= 0)
                 throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
 
-            // Business rule: adding the same product again increases the existing line.
-            var existing = _lines.FirstOrDefault(l => ReferenceEquals(l.Product, product));
+            // BUSINESS RULE: a line is identified by (product + the price it was added at).
+            // Same product at the SAME price -> merge into the existing line.
+            // Same product at a DIFFERENT price -> a NEW line, so each line keeps the price
+            // the customer actually saw when adding it.
+            //
+            // The old version matched on product only. If the price rose while the order was
+            // still Draft, new units silently merged into the old line and sold at the OLD
+            // price: a real money bug. Decimal equality is exact, so == is safe here.
+            var existing = _lines.FirstOrDefault(l =>
+                ReferenceEquals(l.Product, product) && l.UnitPrice == product.Price);
+
             if (existing is not null)
             {
                 existing.Quantity += quantity;
@@ -57,6 +66,7 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
             _lines.Add(new OrderLine(product, quantity));
         }
 
+        // Removes EVERY line of this product, whatever price each was added at.
         public bool RemoveItem(Product product)
         {
             EnsureDraft();
@@ -99,8 +109,7 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
             public Product Product { get; }
             public int Quantity { get; set; }
 
-            // SNAPSHOT of the price at order time. If the catalog price changes tomorrow,
-            // yesterday's order must NOT change. Real systems always do this.
+            // SNAPSHOT of the price at the moment THIS line was created.
             public decimal UnitPrice { get; }
 
             public decimal LineTotal => UnitPrice * Quantity;
