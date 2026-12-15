@@ -39,21 +39,21 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
             var draftOrder = new PurchaseOrder(customer);
 
             draftOrder.AddItem(tablet, 1);
-            Console.WriteLine("  [price 500] added 1 tablet:");
+            Console.WriteLine($"  [price {tablet.Price}] added 1 tablet:");
             PrintLines(draftOrder);
 
             tablet.ChangePrice(550m);
             draftOrder.AddItem(tablet, 2);
-            Console.WriteLine("  [price now 550] added 2 more -> a NEW line; the old line keeps its price:");
+            Console.WriteLine($"  [price now {tablet.Price}] added 2 more -> a NEW line; the old line keeps its price:");
             PrintLines(draftOrder);
 
             draftOrder.AddItem(tablet, 1);
-            Console.WriteLine("  [price still 550] added 1 more -> merges into the 550 line:");
+            Console.WriteLine($"  [price still {tablet.Price}] added 1 more -> merges into the 550 line:");
             PrintLines(draftOrder);
 
             tablet.ChangePrice(500m);
             draftOrder.AddItem(tablet, 1);
-            Console.WriteLine("  [price back to 500] added 1 more -> merges into the ORIGINAL 500 line:");
+            Console.WriteLine($"  [price back to {tablet.Price}] added 1 more -> merges into the ORIGINAL 500 line:");
             PrintLines(draftOrder);
             Console.WriteLine($"  {draftOrder}");
             Console.WriteLine("  ^ With the OLD code (match on product only) every add above would have merged");
@@ -102,12 +102,22 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
             Console.WriteLine("  Category      -> Products   : AGGREGATION  (Step 04, shared parts)");
             Console.WriteLine("  PurchaseOrder -> OrderLine  : COMPOSITION  (owned, dies with the order)\n");
 
-            Console.WriteLine("-- 9. Composition over Inheritance --");
+            Console.WriteLine("-- 9. Composition over Inheritance (+ duplicate-extra guard) --");
             var plan = new DeliveryPlan(new ExpressSpeed()).With(new GiftWrap()).With(new Insurance());
             Console.WriteLine($"  {plan.Describe()} -> fee {plan.TotalFee():N2}");
             var cheapPlan = new DeliveryPlan(new StandardSpeed());
             Console.WriteLine($"  {cheapPlan.Describe()} -> fee {cheapPlan.TotalFee():N2}");
-            Console.WriteLine("  ^ Express+Gift+Insurance needed ZERO new classes. Inheritance would need one per combination.\n");
+            Console.WriteLine("  ^ Express+Gift+Insurance needed ZERO new classes. Inheritance would need one per combination.");
+
+            Console.WriteLine("\n  CORNER CASE: the same extra added twice");
+            try { plan.With(new GiftWrap()); } // a brand NEW object, but the same KIND of extra
+            catch (InvalidOperationException ex) { Console.WriteLine($"  Rejected: {ex.Message}"); }
+            Console.WriteLine($"  Plan unchanged after the rejection: {plan.Describe()} -> fee {plan.TotalFee():N2}");
+
+            try { plan.With(null!); }
+            catch (ArgumentNullException) { Console.WriteLine("  Rejected: a null extra is not allowed."); }
+            Console.WriteLine("  ^ Reference comparison would have let that second GiftWrap through (different object).");
+            Console.WriteLine("    Matching on the business NAME is what makes the guard real.\n");
 
             Console.WriteLine("-- 10. Composition + IDisposable (owner cleans up its part) --");
             using (var session = new OrderProcessingSession())

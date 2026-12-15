@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -30,12 +31,30 @@ namespace EnterpriseCommerceCore.App.Step05_Composition
         private readonly IDeliverySpeed _speed;
         private readonly List<IDeliveryExtra> _extras = new();
 
-        public DeliveryPlan(IDeliverySpeed speed) => _speed = speed;
+        public DeliveryPlan(IDeliverySpeed speed)
+        {
+            // FAIL FAST: a plan without a speed is meaningless. Reject it HERE, where the
+            // mistake is made, instead of crashing later inside TotalFee().
+            _speed = speed ?? throw new ArgumentNullException(nameof(speed));
+        }
 
         public DeliveryPlan With(IDeliveryExtra extra)
         {
-            _extras.Add(extra);
-            return this; // allows chaining: plan.With(a).With(b)
+            if (extra is null) throw new ArgumentNullException(nameof(extra));
+
+            // Identity of an extra = its business NAME, not its object reference.
+            // Reference comparison would never catch "new GiftWrap()" added twice, because
+            // each 'new' creates a different object. Case-insensitive so "gift wrap" and
+            // "Gift wrap" count as the same extra.
+            bool alreadyAdded = _extras.Any(e =>
+                string.Equals(e.Name, extra.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (alreadyAdded)
+                throw new InvalidOperationException(
+                    $"Extra '{extra.Name}' is already part of this delivery plan.");
+
+            _extras.Add(extra);   // reached ONLY when every check passed: no half-changed state
+            return this;          // allows chaining: plan.With(a).With(b)
         }
 
         public decimal TotalFee() => _speed.Fee() + _extras.Sum(e => e.Fee());
